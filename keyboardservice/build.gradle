@@ -1,11 +1,11 @@
 apply plugin: 'com.android.application'
 
 android {
-    namespace 'com.android.adbkeyboard'
+    namespace 'dev.adb.keyboard'
     compileSdk 37
 
     defaultConfig {
-        applicationId 'com.android.adbkeyboard'
+        applicationId 'dev.adb.keyboard'
         minSdk 21
         targetSdk 37
         versionCode 2

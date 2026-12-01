@@ -1,4 +1,4 @@
-package com.android.adbkeyboard;
+package dev.adb.keyboard;
 
 import android.content.BroadcastReceiver;
 import android.content.Context;
