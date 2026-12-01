@@ -1,13 +1,5 @@
-buildscript {
-    repositories {
-        maven { url = 'https://maven.aliyun.com/repository/google' }
-        maven { url = 'https://maven.aliyun.com/repository/central' }
-        google()
-        mavenCentral()
-    }
-    dependencies {
-        classpath 'com.android.tools.build:gradle:9.5.3'
-    }
+plugins {
+    id 'com.android.application' version '9.5.3' apply false
 }
 
 allprojects {
