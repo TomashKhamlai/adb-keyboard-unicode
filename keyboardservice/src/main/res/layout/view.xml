@@ -1,8 +1,12 @@
+<!-- Lint infers the app theme here by scanning Java, which is inexact. This input view
+     draws its own background, and AppBaseTheme already has no window background. -->
 <RelativeLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="fill_parent"
     android:layout_height="wrap_content"
     android:background="#444"
+    tools:ignore="Overdraw"
     >
     <TextView        
         android:layout_width="wrap_content"
