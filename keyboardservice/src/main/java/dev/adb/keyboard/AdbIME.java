@@ -4,30 +4,32 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.os.Build;
 import android.inputmethodservice.InputMethodService;
-import android.util.Base64;
+import android.os.Build;
 import android.util.Log;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.ExtractedText;
 import android.view.inputmethod.ExtractedTextRequest;
 import android.view.inputmethod.InputConnection;
 
+import java.util.List;
+
 public class AdbIME extends InputMethodService {
-	private String IME_MESSAGE = "ADB_INPUT_TEXT";
-	private String IME_CHARS = "ADB_INPUT_CHARS";
-	private String IME_KEYCODE = "ADB_INPUT_CODE";
-	private String IME_META_KEYCODE = "ADB_INPUT_MCODE";
-	private String IME_EDITORCODE = "ADB_EDITOR_CODE";
-	private String IME_MESSAGE_B64 = "ADB_INPUT_B64";
-	private String IME_CLEAR_TEXT = "ADB_CLEAR_TEXT";
-	private String IME_ACTION_SEARCH = "ADB_ACTION_SEARCH";
-	private String IME_ACTION_GO = "ADB_ACTION_GO";
-	private String IME_ACTION_DONE = "ADB_ACTION_DONE";
-	private String IME_ACTION_NEXT = "ADB_ACTION_NEXT";
-	private String IME_ACTION_SEND = "ADB_ACTION_SEND";
+	private static final String TAG = "AdbIME";
+	private static final String IME_MESSAGE = "ADB_INPUT_TEXT";
+	private static final String IME_CHARS = "ADB_INPUT_CHARS";
+	private static final String IME_KEYCODE = "ADB_INPUT_CODE";
+	private static final String IME_EDITORCODE = "ADB_EDITOR_CODE";
+	private static final String IME_MESSAGE_B64 = "ADB_INPUT_B64";
+	private static final String IME_CLEAR_TEXT = "ADB_CLEAR_TEXT";
+	private static final String IME_ACTION_SEARCH = "ADB_ACTION_SEARCH";
+	private static final String IME_ACTION_GO = "ADB_ACTION_GO";
+	private static final String IME_ACTION_DONE = "ADB_ACTION_DONE";
+	private static final String IME_ACTION_NEXT = "ADB_ACTION_NEXT";
+	private static final String IME_ACTION_SEND = "ADB_ACTION_SEND";
 	private BroadcastReceiver mReceiver = null;
 
 	@Override
@@ -43,7 +45,6 @@ public class AdbIME extends InputMethodService {
 		IntentFilter filter = new IntentFilter(IME_MESSAGE);
 		filter.addAction(IME_CHARS);
 		filter.addAction(IME_KEYCODE);
-		filter.addAction(IME_MESSAGE); // IME_META_KEYCODE // Change IME_MESSAGE to get more values.
 		filter.addAction(IME_EDITORCODE);
 		filter.addAction(IME_MESSAGE_B64);
 		filter.addAction(IME_CLEAR_TEXT);
@@ -54,7 +55,7 @@ public class AdbIME extends InputMethodService {
 		filter.addAction(IME_ACTION_SEND);
 		mReceiver = new AdbReceiver();
 		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-			// API 33+: required; shell/adb is another UID — must be exported.
+			// API 33+: required; shell/adb is another UID, so the receiver must be exported.
 			registerReceiver(mReceiver, filter, Context.RECEIVER_EXPORTED);
 		} else {
 			registerReceiver(mReceiver, filter);
@@ -78,88 +79,41 @@ public class AdbIME extends InputMethodService {
 	class AdbReceiver extends BroadcastReceiver {
 		@Override
 		public void onReceive(Context context, Intent intent) {
-			if (intent.getAction().equals(IME_MESSAGE)) {
+			if (intent == null) {
+				return;
+			}
+			String action = intent.getAction();
+			if (action == null) {
+				return;
+			}
+
+			if (IME_MESSAGE.equals(action)) {
 				// normal message
 				String msg = intent.getStringExtra("msg");
 				if (msg != null) {
-					InputConnection ic = getCurrentInputConnection();
-					if (ic != null)
-						ic.commitText(msg, 1);
+					commitText(msg);
 				}
 				// meta codes
-				String metaCodes = intent.getStringExtra("mcode"); // Get message.
-				if (metaCodes != null) {
-					String[] mcodes = metaCodes.split(","); // Get mcodes in string.
-					if (mcodes != null) {
-						int i;
-						InputConnection ic = getCurrentInputConnection();
-						for (i = 0; i < mcodes.length - 1; i = i + 2) {
-							if (ic != null) {
-								KeyEvent ke;
-								if (mcodes[i].contains("+")) { // Check metaState if more than one. Use '+' as delimiter
-									String[] arrCode = mcodes[i].split("\\+"); // Get metaState if more than one.
-									ke = new KeyEvent(
-											0,
-											0,
-											KeyEvent.ACTION_DOWN, // Action code.
-											Integer.parseInt(mcodes[i + 1].toString()), // Key code.
-											0, // Repeat. // -1
-											Integer.parseInt(arrCode[0].toString()) | Integer.parseInt(arrCode[1].toString()), // Flag
-											0, // The device ID that generated the key event.
-											0, // Raw device scan code of the event.
-											KeyEvent.FLAG_SOFT_KEYBOARD | KeyEvent.FLAG_KEEP_TOUCH_MODE, // The flags for this key event.
-											InputDevice.SOURCE_KEYBOARD // The input source such as SOURCE_KEYBOARD.
-									);
-								} else { // Only one metaState.
-									ke = new KeyEvent(
-											0,
-											0,
-											KeyEvent.ACTION_DOWN, // Action code.
-											Integer.parseInt(mcodes[i + 1].toString()), // Key code.
-											0, // Repeat.
-											Integer.parseInt(mcodes[i].toString()), // Flag
-											0, // The device ID that generated the key event.
-											0, // Raw device scan code of the event.
-											KeyEvent.FLAG_SOFT_KEYBOARD | KeyEvent.FLAG_KEEP_TOUCH_MODE, // The flags for this key event.
-											InputDevice.SOURCE_KEYBOARD // The input source such as SOURCE_KEYBOARD.
-									);
-								}
-								ic.sendKeyEvent(ke);
-							}
-						}
-					}
+				sendMetaCodes(intent.getStringExtra("mcode"));
+			}
+
+			if (IME_MESSAGE_B64.equals(action)) {
+				String msg = AdbCommands.decodeBase64Text(intent.getStringExtra("msg"));
+				if (msg == null) {
+					Log.w(TAG, "ADB_INPUT_B64: missing or invalid base64, nothing typed");
+				} else {
+					commitText(msg);
 				}
 			}
 
-			if (intent.getAction().equals(IME_MESSAGE_B64)) {
-				String data = intent.getStringExtra("msg");
-
-				byte[] b64 = Base64.decode(data, Base64.DEFAULT);
-				String msg = "NOT SUPPORTED";
-				try {
-					msg = new String(b64, "UTF-8");
-				} catch (Exception e) {
-
-				}
-
-				if (msg != null) {
-					InputConnection ic = getCurrentInputConnection();
-					if (ic != null)
-						ic.commitText(msg, 1);
-				}
-			}
-
-			if (intent.getAction().equals(IME_CHARS)) {
+			if (IME_CHARS.equals(action)) {
 				int[] chars = intent.getIntArrayExtra("chars");
 				if (chars != null) {
-					String msg = new String(chars, 0, chars.length);
-					InputConnection ic = getCurrentInputConnection();
-					if (ic != null)
-						ic.commitText(msg, 1);
+					commitText(new String(chars, 0, chars.length));
 				}
 			}
 
-			if (intent.getAction().equals(IME_KEYCODE)) {
+			if (IME_KEYCODE.equals(action)) {
 				int code = intent.getIntExtra("code", -1);
 				if (code != -1) {
 					InputConnection ic = getCurrentInputConnection();
@@ -168,7 +122,7 @@ public class AdbIME extends InputMethodService {
 				}
 			}
 
-			if (intent.getAction().equals(IME_EDITORCODE)) {
+			if (IME_EDITORCODE.equals(action)) {
 				int code = intent.getIntExtra("code", -1);
 				if (code != -1) {
 					InputConnection ic = getCurrentInputConnection();
@@ -177,63 +131,85 @@ public class AdbIME extends InputMethodService {
 				}
 			}
 
-			if (intent.getAction().equals(IME_CLEAR_TEXT)) {
-				InputConnection ic = getCurrentInputConnection();
-				if (ic != null) {
-					// Try to get extracted text first
-					ExtractedTextRequest req = new ExtractedTextRequest();
-					req.hintMaxChars = 100000;
-					req.hintMaxLines = 10000;
-					android.view.inputmethod.ExtractedText et = ic.getExtractedText(req, 0);
-					if (et != null && et.text != null) {
-						CharSequence beforePos = ic.getTextBeforeCursor(et.text.length(), 0);
-						CharSequence afterPos = ic.getTextAfterCursor(et.text.length(), 0);
-						if (beforePos != null && afterPos != null) {
-							ic.deleteSurroundingText(beforePos.length(), afterPos.length());
-						}
-					} else {
-						// Fallback: select all and delete
-						ic.performContextMenuAction(android.R.id.selectAll);
-						ic.commitText("", 1);
-					}
-				}
+			if (IME_CLEAR_TEXT.equals(action)) {
+				clearText();
 			}
 
 			// IME Actions - convenient shortcuts
-			if (intent.getAction().equals(IME_ACTION_SEARCH)) {
-				InputConnection ic = getCurrentInputConnection();
-				if (ic != null) {
-					ic.performEditorAction(EditorInfo.IME_ACTION_SEARCH);
-				}
+			if (IME_ACTION_SEARCH.equals(action)) {
+				performEditor(EditorInfo.IME_ACTION_SEARCH);
 			}
-
-			if (intent.getAction().equals(IME_ACTION_GO)) {
-				InputConnection ic = getCurrentInputConnection();
-				if (ic != null) {
-					ic.performEditorAction(EditorInfo.IME_ACTION_GO);
-				}
+			if (IME_ACTION_GO.equals(action)) {
+				performEditor(EditorInfo.IME_ACTION_GO);
 			}
-
-			if (intent.getAction().equals(IME_ACTION_DONE)) {
-				InputConnection ic = getCurrentInputConnection();
-				if (ic != null) {
-					ic.performEditorAction(EditorInfo.IME_ACTION_DONE);
-				}
+			if (IME_ACTION_DONE.equals(action)) {
+				performEditor(EditorInfo.IME_ACTION_DONE);
 			}
-
-			if (intent.getAction().equals(IME_ACTION_NEXT)) {
-				InputConnection ic = getCurrentInputConnection();
-				if (ic != null) {
-					ic.performEditorAction(EditorInfo.IME_ACTION_NEXT);
-				}
+			if (IME_ACTION_NEXT.equals(action)) {
+				performEditor(EditorInfo.IME_ACTION_NEXT);
 			}
-
-			if (intent.getAction().equals(IME_ACTION_SEND)) {
-				InputConnection ic = getCurrentInputConnection();
-				if (ic != null) {
-					ic.performEditorAction(EditorInfo.IME_ACTION_SEND);
-				}
+			if (IME_ACTION_SEND.equals(action)) {
+				performEditor(EditorInfo.IME_ACTION_SEND);
 			}
 		}
+	}
+
+	private void commitText(String text) {
+		InputConnection ic = getCurrentInputConnection();
+		if (ic != null)
+			ic.commitText(text, 1);
+	}
+
+	private void performEditor(int editorAction) {
+		InputConnection ic = getCurrentInputConnection();
+		if (ic != null)
+			ic.performEditorAction(editorAction);
+	}
+
+	private void sendMetaCodes(String mcodes) {
+		List<AdbCommands.MetaKey> keys = AdbCommands.parseMetaCodes(mcodes);
+		if (keys.isEmpty()) {
+			return;
+		}
+		InputConnection ic = getCurrentInputConnection();
+		if (ic == null) {
+			return;
+		}
+		for (AdbCommands.MetaKey key : keys) {
+			ic.sendKeyEvent(new KeyEvent(
+					0,
+					0,
+					KeyEvent.ACTION_DOWN,
+					key.keyCode,
+					0,
+					key.metaState,
+					0,
+					0,
+					KeyEvent.FLAG_SOFT_KEYBOARD | KeyEvent.FLAG_KEEP_TOUCH_MODE,
+					InputDevice.SOURCE_KEYBOARD));
+		}
+	}
+
+	private void clearText() {
+		InputConnection ic = getCurrentInputConnection();
+		if (ic == null) {
+			return;
+		}
+		// Try to get extracted text first
+		ExtractedTextRequest req = new ExtractedTextRequest();
+		req.hintMaxChars = 100000;
+		req.hintMaxLines = 10000;
+		ExtractedText et = ic.getExtractedText(req, 0);
+		if (et != null && et.text != null) {
+			CharSequence beforePos = ic.getTextBeforeCursor(et.text.length(), 0);
+			CharSequence afterPos = ic.getTextAfterCursor(et.text.length(), 0);
+			if (beforePos != null && afterPos != null) {
+				ic.deleteSurroundingText(beforePos.length(), afterPos.length());
+				return;
+			}
+		}
+		// Fallback: select all and delete
+		ic.performContextMenuAction(android.R.id.selectAll);
+		ic.commitText("", 1);
 	}
 }
