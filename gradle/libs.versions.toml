@@ -1,7 +1,9 @@
 [versions]
+agp = "9.5.3"
+foojay-resolver = "1.0.0"
 
 [libraries]
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
-gradle-toolchains-foojay-resolver-convention = { id = "org.gradle.toolchains.foojay-resolver-convention", version.ref = "gradle-toolchains-foojay-resolver-convention" }
+foojay-resolver = { id = "org.gradle.toolchains.foojay-resolver-convention", version.ref = "foojay-resolver" }
