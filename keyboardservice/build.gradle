@@ -6,6 +6,10 @@ plugins {
 def releaseVersion = new Properties()
 rootProject.file('release_version.txt').withInputStream { releaseVersion.load(it) }
 
+// Release signing. The release workflow writes the keystore to a file and sets
+// ANDROID_KEYSTORE_PATH. Without it, the release build is left unsigned.
+def keystorePath = System.getenv('ANDROID_KEYSTORE_PATH')
+
 android {
     namespace = 'dev.adb.keyboard'
     compileSdk 37
@@ -16,6 +20,23 @@ android {
         targetSdk = 37
         versionCode = releaseVersion.getProperty('versionCode').toInteger()
         versionName = releaseVersion.getProperty('versionName')
+    }
+    signingConfigs {
+        release {
+            if (keystorePath) {
+                storeFile file(keystorePath)
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (keystorePath) {
+                signingConfig signingConfigs.release
+            }
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

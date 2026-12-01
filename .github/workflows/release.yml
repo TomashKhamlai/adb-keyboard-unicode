@@ -1,0 +1,105 @@
+name: Release
+
+# Runs when release_version.txt changes on master. Publishes a GitHub release for the
+# version in that file, unless a tag for it already exists.
+
+on:
+  push:
+    branches: [ master ]
+    paths: [ 'release_version.txt' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build, sign and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Read version and check for an existing tag
+        id: version
+        run: |
+          VERSION="$(grep '^versionName=' release_version.txt | cut -d= -f2)"
+          if [ -z "$VERSION" ]; then
+            echo "versionName is missing from release_version.txt" >&2
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if git ls-remote --tags origin "refs/tags/v$VERSION" | grep -q .; then
+            echo "Tag v$VERSION already exists. Nothing to publish."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Validate Gradle wrapper
+        if: steps.version.outputs.publish == 'true'
+        uses: gradle/actions/wrapper-validation@v4
+
+      - name: Set up JDK 21
+        if: steps.version.outputs.publish == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install SDK platform 37.0 and build-tools 36.0.0
+        if: steps.version.outputs.publish == 'true'
+        run: |
+          SDKMANAGER="$(ls -d /usr/local/lib/android/sdk/cmdline-tools/*/bin | sort -V | tail -1)/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null
+          "$SDKMANAGER" "platforms;android-37.0" "build-tools;36.0.0"
+
+      - name: Set up Gradle
+        if: steps.version.outputs.publish == 'true'
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Write the signing keystore
+        if: steps.version.outputs.publish == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "ANDROID_KEYSTORE_BASE64 secret is not set" >&2
+            exit 1
+          fi
+          KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$KEYSTORE_FILE"
+          echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+
+      - name: Build the signed release APK
+        if: steps.version.outputs.publish == 'true'
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: ./gradlew :keyboardservice:assembleRelease
+
+      - name: Check the APK signature
+        if: steps.version.outputs.publish == 'true'
+        run: |
+          APKSIGNER="/usr/local/lib/android/sdk/build-tools/36.0.0/apksigner"
+          "$APKSIGNER" verify --print-certs keyboardservice/build/outputs/apk/release/keyboardservice-release.apk
+
+      - name: Publish the GitHub release
+        if: steps.version.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          APK="adb-keyboard-unicode-v$VERSION.apk"
+          cp keyboardservice/build/outputs/apk/release/keyboardservice-release.apk "$APK"
+          gh release create "v$VERSION" "$APK" \
+            --target "$GITHUB_SHA" \
+            --title "v$VERSION" \
+            --generate-notes
