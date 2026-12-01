@@ -2,12 +2,12 @@ apply plugin: 'com.android.application'
 
 android {
     namespace 'com.android.adbkeyboard'
-    compileSdk 33
+    compileSdk 37
 
     defaultConfig {
         applicationId 'com.android.adbkeyboard'
         minSdk 21
-        targetSdk 33
+        targetSdk 37
         versionCode 2
         versionName "2.0"
     }
