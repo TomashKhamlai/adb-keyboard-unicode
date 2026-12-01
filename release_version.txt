@@ -1,0 +1,3 @@
+# App version. Read by keyboardservice/build.gradle; keep versionName and versionCode in sync here only.
+versionName=2.0
+versionCode=2

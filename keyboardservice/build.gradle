@@ -2,6 +2,10 @@ plugins {
     alias(libs.plugins.android.application)
 }
 
+// The single source of the app version: release_version.txt at the repository root.
+def releaseVersion = new Properties()
+rootProject.file('release_version.txt').withInputStream { releaseVersion.load(it) }
+
 android {
     namespace = 'dev.adb.keyboard'
     compileSdk 37
@@ -10,8 +14,8 @@ android {
         applicationId = 'dev.adb.keyboard'
         minSdk = 31
         targetSdk = 37
-        versionCode = 2
-        versionName = "2.0"
+        versionCode = releaseVersion.getProperty('versionCode').toInteger()
+        versionName = releaseVersion.getProperty('versionName')
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
