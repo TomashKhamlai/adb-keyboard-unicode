@@ -1,11 +1,11 @@
 package dev.adb.keyboard;
 
+import android.annotation.SuppressLint;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.inputmethodservice.InputMethodService;
-import android.os.Build;
 import android.util.Log;
 import android.view.InputDevice;
 import android.view.KeyEvent;
@@ -14,6 +14,8 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.ExtractedText;
 import android.view.inputmethod.ExtractedTextRequest;
 import android.view.inputmethod.InputConnection;
+
+import androidx.core.content.ContextCompat;
 
 import java.util.List;
 
@@ -54,14 +56,13 @@ public class AdbIME extends InputMethodService {
 		filter.addAction(IME_ACTION_NEXT);
 		filter.addAction(IME_ACTION_SEND);
 		mReceiver = new AdbReceiver();
-		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-			// API 33+: required; shell/adb is another UID, so the receiver must be exported.
-			registerReceiver(mReceiver, filter, Context.RECEIVER_EXPORTED);
-		} else {
-			registerReceiver(mReceiver, filter);
-		}
+		// shell/adb is another UID, so the receiver must be exported. ContextCompat passes
+		// the flag on API 33+ and registers the plain receiver on API 31-32.
+		ContextCompat.registerReceiver(this, mReceiver, filter, ContextCompat.RECEIVER_EXPORTED);
 	}
 
+	// An input method's view takes its layout parameters from the IME window, so a null root is correct here.
+	@SuppressLint("InflateParams")
 	@Override
 	public View onCreateInputView() {
 		return getLayoutInflater().inflate(R.layout.view, null);

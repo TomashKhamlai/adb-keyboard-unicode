@@ -29,5 +29,6 @@ android {
 
 dependencies {
     implementation fileTree(include: ['*.jar'], dir: 'libs')
-    testImplementation 'junit:junit:4.13.2'
+    implementation libs.androidx.core
+    testImplementation libs.junit
 }

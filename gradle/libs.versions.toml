@@ -1,8 +1,12 @@
 [versions]
 agp = "9.5.3"
 foojay-resolver = "1.0.0"
+androidx-core = "1.19.1"
+junit = "4.13.2"
 
 [libraries]
+androidx-core = { module = "androidx.core:core", version.ref = "androidx-core" }
+junit = { module = "junit:junit", version.ref = "junit" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
